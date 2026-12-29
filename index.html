@@ -1,0 +1,117 @@
+<!doctype html>
+<!--
+  index.html — 12「夜明けの棚田」の画面の骨組み
+  目的: 上の帯（面の名前・道具・土袋・操作ボタン）、絵（水と地形の canvas ＋ 重ね描きの canvas）、
+        ヒント、クリアの札、面の一覧を置く。中身の動きは main.js / hud.js が付ける。
+  他ファイルとの関係: style.css（見た目）、main.js（起動）。アイコンは hud.js が icons.js から差し込む。
+-->
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>夜明けの棚田</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="theme-color" content="#0b0c10">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="夜明けの棚田">
+  <link rel="apple-touch-icon" href="icon-180.png">
+  <meta name="claude:search" content="水の流れを使うパズルゲーム。指やマウスで土を掘ったり盛ったりして、湧き水を棚田へ導き、すべての田を満たすと夜が明けます。夜明け前の山あいの棚田を描いた絵で、面の一覧と自動でつくる面があります。">
+  <!-- アーティファクト版: 下の帯の「軽い版にする」切り替えボタン -->
+  <style>
+    .engine-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .engine-switch-button { min-height: 44px; font-size: 14px; }
+  </style>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="top-bar">
+    <div class="title-block">
+      <h1 class="game-title">夜明けの棚田</h1>
+      <p class="level-name" id="level-name-text">—</p>
+    </div>
+
+    <div class="tool-switch" role="radiogroup" aria-label="道具">
+      <button class="tool-button" id="tool-dig-button" role="radio" aria-checked="true" data-icon="shovel">掘る</button>
+      <button class="tool-button" id="tool-place-button" role="radio" aria-checked="false" data-icon="mountain">盛る</button>
+    </div>
+    <button class="action-button" id="undo-stroke-button" data-icon="undo-2" title="最後のひとなぞりを取り消します（Z キー）" disabled><span class="button-label">一手戻す</span></button>
+
+    <dl class="counter-block">
+      <div class="counter-item"><dt>土袋</dt><dd id="soil-bag-text">0</dd></div>
+      <div class="counter-item"><dt>動かした土</dt><dd id="dug-cells-text">0</dd></div>
+    </dl>
+
+    <div class="action-block">
+      <button class="action-button" id="show-reference-button" data-icon="lightbulb" aria-pressed="false" title="掘る所と盛る所の例を、絵に重ねて見せます。星は減りません（H キー）"><span class="button-label">手本を見る</span></button>
+      <button class="action-button" id="refill-water-button" data-icon="droplets" title="水だけを消して、湧き水から流し直します（W キー）"><span class="button-label">水を流し直す</span></button>
+      <button class="action-button" id="restart-level-button" data-icon="rotate-ccw" title="地形も水も最初に戻します（R キー）"><span class="button-label">やり直す</span></button>
+      <button class="action-button" id="open-level-list-button" data-icon="list-ordered" title="面を選びます"><span class="button-label">面の一覧</span></button>
+      <button class="action-button icon-only" id="sound-toggle-button" data-icon="volume-2" aria-label="音を消す"></button>
+    </div>
+  </header>
+
+  <main class="stage" id="stage">
+    <div class="canvas-frame" id="canvas-frame">
+      <canvas id="world-canvas" aria-label="棚田と水の絵"></canvas>
+      <canvas id="overlay-canvas" aria-hidden="true"></canvas>
+
+      <p class="hint-bubble" id="hint-text"></p>
+
+      <section class="floating-card clear-card" id="clear-card" hidden>
+        <div class="clear-heading">
+          <p class="card-eyebrow" data-icon="sunrise">夜が明けました</p>
+          <h2 class="card-title" id="clear-title">—</h2>
+        </div>
+        <div class="star-row" id="clear-star-row" aria-label="星"></div>
+        <p class="card-detail" id="clear-detail-text">—</p>
+        <div class="card-buttons">
+          <button class="primary-button" id="next-level-button" data-icon="chevron-right">次の田へ</button>
+          <button class="secondary-button" id="replay-level-button" data-icon="rotate-ccw">もう一度</button>
+        </div>
+      </section>
+
+      <section class="floating-card level-list-card" id="level-list-card" hidden>
+        <h2 class="card-title">面の一覧</h2>
+        <p class="card-detail">はじめての方は、一の田から順にどうぞ。</p>
+        <ol class="level-list" id="level-list"></ol>
+        <div class="generated-row">
+          <button class="primary-button" id="start-generated-button" data-icon="sprout">ひらかれた田（自動でつくる面）</button>
+          <p class="card-detail" id="generated-status-text">ボットが面を確かめています…</p>
+        </div>
+        <div class="card-buttons">
+          <button class="secondary-button" id="close-level-list-button">閉じる</button>
+        </div>
+      </section>
+
+      <section class="floating-card waiting-card" id="waiting-card" hidden>
+        <h2 class="card-title">次の田を確かめています</h2>
+        <p class="card-detail">ボットが試しに水を流して、解けることを確かめています。少しお待ちください。</p>
+      </section>
+    </div>
+  </main>
+
+  <footer class="bottom-bar">
+    <p class="how-to-text">左ボタンでなぞる＝いまの道具／右ボタンでなぞる＝反対の道具。キー: 1 掘る・2 盛る・Z 一手戻す・H 手本・W 水を流し直す・R やり直す</p>
+    <div class="engine-row">
+      <p class="engine-badge" id="engine-badge-text">準備中…</p>
+      <button class="secondary-button engine-switch-button" id="engine-switch-button" hidden></button>
+    </div>
+  </footer>
+
+  <!-- main.js や、その中で読む部品が1つでも読み込めないと、main.js は1行も動かず、自分では知らせを出せない。
+       そのため、ここで受け取って知らせる（2026-12-24 に1度だけ、何も出ないまま止まった） -->
+  <script>
+    function showLoadFailureMessage() {
+      // ダブルクリック（file://）で開いたときは、読み込み直しても直らないので、開き方を案内する
+      const messageText = location.protocol === "file:"
+        ? "ダブルクリックでは開けません。上の階の「ギャラリーを開く.bat」から開いてください。"
+        : "ゲームの部品を読み込めませんでした。ページを読み込み直してください（F5 キー）。";
+      document.getElementById("hint-text").textContent = messageText;
+      document.getElementById("engine-badge-text").textContent = messageText;
+    }
+  </script>
+  <script type="module" src="main.js" onerror="showLoadFailureMessage()"></script>
+</body>
+</html>
